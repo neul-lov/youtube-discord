@@ -13,6 +13,8 @@ apps=${APPS:-/Applications} folder=${SCRIPTS:-$HOME/Documents/Userscripts} agent
 label=${LABEL:-local.youtube-discord} domain=${DOMAIN:-local.youtube-discord} old=${OLD:-local.winrunner.app} port=${PORT:-41755}
 app="$apps/$name" file="$folder/youtube-discord.user.js" plist="$agents/$label.plist" user=gui/$UID
 before="$backup/before" script="$backup/before.user.js" oldfile="$folder/winrunner-youtube-music.user.js" saved="$backup/winrunner-youtube-music.user.js"
+was="$apps/유튜브 디스코드.app" # The app's file name before it was translated. install renames it; the other commands work with either.
+[ "${1:-}" = install ] || [ -d "$app" ] || [ ! -d "$was" ] || app=$was
 get() { defaults read "$1" "$2" 2>/dev/null || true; }
 stop() {
   launchctl bootout $user/$label 2>/dev/null || return 0
@@ -41,6 +43,7 @@ case "${1:-}" in
       -c "Add :Sockets:Listener:SockServiceName string $port" -c "Add :Sockets:Listener:SockFamily string IPv4" "$plist.new" >/dev/null
     [ -z "${DISCORD:-}" ] || /usr/libexec/PlistBuddy -c "Add :ProgramArguments:2 string $DISCORD" "$plist.new"
     stop
+    if [ -d "$was" ]; then rm -rf "$app"; mv "$was" "$app"; fi
     rm -rf "$app.new"; cp -Rc "$root/dist.noindex/$name" "$app.new"
     if [ -d "$app" ] && ! diff -rq "$app" "$app.new" >/dev/null; then mkdir -p "$backup"; rm -rf "$before"; mv "$app" "$before"; fi
     rm -rf "$app"; mv "$app.new" "$app"
