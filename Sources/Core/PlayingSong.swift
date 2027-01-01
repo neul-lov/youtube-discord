@@ -5,6 +5,8 @@ struct PlayingSong: Equatable, Sendable {
     var title: String
     var artist: String?
     var image: String?
+    /// 영상 ID. 친구가 누르면 열릴 주소를 만든다.
+    var id: String?
     var start: Date
     /// 생방송에는 끝이 없다.
     var end: Date?
@@ -18,6 +20,7 @@ struct SongReport: Decodable {
     var title: String?
     var artist: String?
     var image: String?
+    var id: String?
     var position: Double?
     var duration: Double?
     var rate: Double?
@@ -29,7 +32,7 @@ struct SongReport: Decodable {
         let length = duration ?? 0
         // 유튜브가 저절로 만든 채널은 '가수 - Topic'이다.
         let artist = Self.clean(artist.map { $0.hasSuffix(" - Topic") ? String($0.dropLast(8)) : $0 })
-        return PlayingSong(title: title, artist: artist, image: image.flatMap(Self.picture), start: start,
+        return PlayingSong(title: title, artist: artist, image: image.flatMap(Self.picture), id: id.flatMap(Self.video), start: start,
                            end: length > 0 && length < 1e7 ? start + length / rate : nil)
     }
 
@@ -38,6 +41,11 @@ struct SongReport: Decodable {
         guard var text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
         while text.utf16.count > 128 { text.removeLast() }
         return text.utf16.count < 2 ? text + "\u{200B}" : text
+    }
+
+    /// 영상 ID 말고 다른 것(재생목록, 추적용 값)은 주소에 들어가지 못하게 한다.
+    private static func video(_ id: String) -> String? {
+        id.utf8.count == 11 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") } ? id : nil
     }
 
     /// 유튜브의 공개 그림 주소만 넘긴다.

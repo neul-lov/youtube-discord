@@ -42,6 +42,7 @@ final class DiscordLink {
         var activity: [String: Any] = ["type": 2, "name": "YouTube", "details": song.title, "status_display_type": 2, "timestamps": times]
         if let artist = song.artist { activity["state"] = artist }
         if let image = song.image { activity["assets"] = ["large_image": image] }
+        if let id = song.id { activity["buttons"] = [["label": "따라 듣기", "url": "https://www.youtube.com/watch?v=\(id)"]] }
         return ["cmd": "SET_ACTIVITY", "nonce": UUID().uuidString, "args": ["pid": Int(getpid()), "activity": activity] as [String: Any]]
     }
 

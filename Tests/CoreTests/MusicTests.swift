@@ -28,6 +28,16 @@ private let now = Date(timeIntervalSince1970: 10_000)
     }
 }
 
+@Test func 영상_ID만_주소로_만든다() throws {
+    for (id, kept) in [("dQw4w9WgXcQ", true), ("dQw4w9WgXcQ&list=RD", false), ("a/b?c=d&e=f", false), ("가나다라마바사아자차카", false), ("", false)] {
+        var report = report()
+        report.id = id
+        let song = try #require(report.song(now: now))
+        #expect((song.id == id) == kept)
+        #expect((DiscordLink.activity(song)["args"] as? [String: [String: Any]])?["activity"]?["buttons"] == nil || kept)
+    }
+}
+
 @Test func 탭마다_모아_나중에_튼_노래를_고른다() throws {
     var board = SongBoard()
     func hear(_ report: SongReport, _ after: Double, videos: Bool = false) -> Bool { board.receive(report, videos: videos, now: now + after) }
@@ -111,7 +121,7 @@ private final class FakeDiscord: @unchecked Sendable {
     }
     func wait(_ count: Int) async throws { for _ in 0..<60 where discord.seen.count < count { try await Task.sleep(for: .milliseconds(100)) } }
     var song: [String: Any] = ["key": key, "tab": "t", "playing": true, "music": true, "title": "봄날", "artist": "BTS", "position": 30, "duration": 200, "rate": 1,
-                               "image": "https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg"]
+                               "image": "https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg", "id": "abc-efgh_jk"]
     #expect(try await post(song.merging(["key": "x"]) { $1 }) == 403)
     #expect(try await post(["key": key]) == 403)
     #expect(try await post(song.merging(["music": false]) { $1 }) == 202)
@@ -120,6 +130,7 @@ private final class FakeDiscord: @unchecked Sendable {
     let first = try #require(discord.seen.first ?? nil)
     #expect(first["type"] as? Int == 2 && first["name"] as? String == "YouTube" && first["details"] as? String == "봄날" && first["state"] as? String == "BTS")
     #expect(first["assets"] as? [String: String] == ["large_image": "https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg"])
+    #expect(first["buttons"] as? [[String: String]] == [["label": "따라 듣기", "url": "https://www.youtube.com/watch?v=abc-efgh_jk"]])
     let times = try #require(first["timestamps"] as? [String: Int])
     #expect((199...201).contains(times["end"]! - times["start"]!) && abs(times["start"]! + 30 - Int(Date().timeIntervalSince1970)) <= 2)
 
