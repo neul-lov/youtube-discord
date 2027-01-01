@@ -31,7 +31,7 @@ case "${1:-}" in
     on=1; [ "$(get "$old" shell.music)" != 0 ] || [ -e "$plist" ] || on=0
     if [ -e "$plist" ]; then launchctl print $user/$label >/dev/null 2>&1 || on=0; fi # 꺼 둔 채 새로 넣으면 꺼진 채로 둔다.
     [ -n "$(get "$domain" videos)" ] || [ "$(get "$old" shell.musicVideos)" != 1 ] || defaults write "$domain" videos -bool true
-    key=$(openssl rand -hex 32)
+    key=$(get "$domain" key); [ -n "$key" ] || key=$(openssl rand -hex 32) # 다시 넣을 때 바꾸면 열려 있던 유튜브가 거절된다.
     mkdir -p "$agents" "$apps"; rm -f "$plist.new"
     /usr/libexec/PlistBuddy -c "Add :Label string $label" \
       -c "Add :ProgramArguments array" -c "Add :ProgramArguments:0 string $app/Contents/MacOS/YouTubeDiscordHelper" -c "Add :ProgramArguments:1 string $domain" \
