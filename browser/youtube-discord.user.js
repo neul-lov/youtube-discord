@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         유튜브 디스코드
 // @namespace    local.youtube-discord
-// @version      2.0.0
+// @version      2.1.0
 // @description  유튜브에서 듣는 노래의 제목, 채널, 썸네일, 재생 위치를 이 맥의 '유튜브 디스코드' 도우미에만 알립니다.
 // @match        https://www.youtube.com/*
 // @match        https://music.youtube.com/*
@@ -34,14 +34,20 @@
     try { return (await Promise.race([answer, late]))?.status ?? 0; } catch { return 0; }
   }
 
-  // 영상 종류는 재생 화면 어디에도 안 나와서, 로그인 정보 없이 받은 영상 페이지에서 읽는다. 시청 기록에는 남지 않는다.
+  // 뮤직비디오나 커버인데 '음악'이 아닌 분류로 올라온 것이 많아 제목도 본다. 리액션이나 비하인드는 노래가 아니다.
+  const SONG = /(?<![a-z])(m\/?v|ost|bgm|cover(ed)?|playlist|lyrics?|music video|official audio|karaoke)(?![a-z])|뮤비|뮤직\s?비디오|커버|플레이\s?리스트|플리|가사|노래방|노래\s?모음|브금|연주|歌ってみた|弾いてみた|オリジナル曲/;
+  const NOT_SONG = /react|리액션|반응|behind|비하인드|making|메이킹|teaser|티저|review|리뷰|커버\s?(댄스|사진|스토리)|cover (dance|story)/;
+  const isSongTitle = (title) => { const text = title.normalize("NFKC").toLowerCase(); return SONG.test(text) && !NOT_SONG.test(text); };
+
+  // 영상 종류는 재생 화면 어디에도 안 나와서, 보고 있는 영상의 페이지를 유튜브에서 한 번 더 받아 읽는다.
+  // 로그인 정보 없이 받으면 유튜브가 로봇으로 보고 막을 때가 있어, 평소에 열 때처럼 받는다. 못 읽으면 적어 두지 않고 다음에 다시 읽는다.
   // 일부 공개와 비공개 영상은 친구에게 보이지 않게 숨긴다.
   async function kind(id) {
     if (isMusicSite) return "music";
     if (kinds.has(id)) return kinds.get(id);
     try {
       // 필요한 세 값이 나오면 나머지는 받지 않는다.
-      const reader = (await fetch("/watch?v=" + id, { credentials: "omit" })).body.getReader(), decoder = new TextDecoder();
+      const reader = (await fetch("/watch?v=" + id, { signal: AbortSignal.timeout(10000) })).body.getReader(), decoder = new TextDecoder();
       const names = [/"category":"([^"]*)"/, /"isUnlisted":(true|false)/, /"isPrivate":(true|false)/], found = [];
       let text = "";
       for (let part; names.some((_, n) => !found[n]) && !(part = await reader.read()).done;) {
@@ -50,10 +56,10 @@
       }
       reader.cancel().catch(() => {});
       const [category, isUnlisted, isPrivate] = found;
-      kinds.set(id, !category || isUnlisted !== "false" || isPrivate !== "false" ? "hidden" : category === "Music" ? "music" : "video");
-    } catch { kinds.set(id, "hidden"); }
-    if (kinds.get(id) === "hidden") setTimeout(() => kinds.delete(id), 300000); // 잠깐 못 읽었을 수 있다.
-    return kinds.get(id);
+      if (found.filter(Boolean).length < 3) return "unknown";
+      kinds.set(id, isUnlisted !== "false" || isPrivate !== "false" ? "hidden" : category === "Music" ? "music" : "video");
+      return kinds.get(id);
+    } catch { return "unknown"; }
   }
 
   // 지금 듣는 것. 안 듣고 있으면 null, 다음 영상으로 바뀌는 중이라 아직 모르면 undefined
@@ -95,8 +101,12 @@
       const type = await kind(song.id), id = song.id;
       song = current(); // 기다리는 동안 바뀌었을 수 있다.
       if (song === undefined || (song && song.id !== id)) return 500;
+      if (song && type === "unknown") {
+        if (isShown) { isShown = false; await send({ playing: false }); } // 앞 곡을 지운다.
+        return 20000;
+      }
       if (song && type !== "hidden") {
-        const status = await send({ playing: true, music: type === "music", ...song });
+        const status = await send({ playing: true, music: type === "music" || isSongTitle(song.title), ...song });
         isShown = status === 204;
         return status === 202 ? 0 : BEAT_MS;
       }

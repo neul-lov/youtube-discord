@@ -17,6 +17,12 @@ private let now = Date(timeIntervalSince1970: 10_000)
     let fast = try #require(report(rate: 2).song(now: now))
     #expect(fast.start == now - 15 && fast.end == now + 85)
     #expect(try #require(report(duration: 0).song(now: now)).end == nil) // 생방송
+    let radio = try #require(report(position: 1.2e8, duration: 1.3e8).song(now: now)) // 몇 년째 하는 생방송
+    #expect(radio.start == now && radio.end == nil)
+    var board = SongBoard()
+    for after in [0.0, 60, 120] { _ = board.receive(report(position: 1.2e8 + after, duration: 0), videos: false, now: now + after) }
+    let heard = board.current(now: now + 120)
+    #expect(heard?.start == now)
     #expect(report(playing: false).song(now: now) == nil)
     #expect(report(title: " ").song(now: now) == nil)
     #expect(report(position: .nan).song(now: now) == nil)

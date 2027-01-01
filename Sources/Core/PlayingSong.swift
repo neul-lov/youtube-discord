@@ -27,13 +27,14 @@ struct SongReport: Decodable {
     var music: Bool?
 
     func song(now: Date) -> PlayingSong? {
-        guard playing, let title = Self.clean(title), let position, position.isFinite, (0...1e7).contains(position) else { return nil }
-        let rate = max(rate ?? 1, 0.1), start = now - position / rate
-        let length = duration ?? 0
+        guard playing, let title = Self.clean(title), let position, position.isFinite, position >= 0 else { return nil }
+        let length = duration ?? 0, rate = max(rate ?? 1, 0.1)
+        // 생방송은 길이가 없거나 몇 달이 넘기도 한다. 듣기 시작한 때부터 센다.
+        let isLive = !(length > 0 && length < 1e7 && position < 1e7), start = isLive ? now : now - position / rate
         // 유튜브가 저절로 만든 채널은 '가수 - Topic'이다.
         let artist = Self.clean(artist.map { $0.hasSuffix(" - Topic") ? String($0.dropLast(8)) : $0 })
         return PlayingSong(title: title, artist: artist, image: image.flatMap(Self.picture), id: id.flatMap(Self.video), start: start,
-                           end: length > 0 && length < 1e7 ? start + length / rate : nil)
+                           end: isLive ? nil : start + length / rate)
     }
 
     /// 디스코드는 2~128자만 받는다.
@@ -76,6 +77,8 @@ struct SongBoard {
             return !report.playing
         }
         let old = tabs[report.tab]
+        // 같은 생방송을 계속 듣고 있다.
+        if let old, old.song.end == nil, song.end == nil, (old.song.id, old.song.title) == (song.id, song.title) { song.start = old.song.start }
         // 소식이 오가는 시간 때문에 시작한 때가 조금씩 흔들린다. 건너뛴 것이 아니면 전의 값을 그대로 둔다.
         if let old, abs(old.song.start.timeIntervalSince(song.start)) < 2,
            abs((old.song.end ?? .distantPast).timeIntervalSince(song.end ?? .distantPast)) < 2 {
