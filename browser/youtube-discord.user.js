@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         유튜브 디스코드
 // @namespace    local.youtube-discord
-// @version      2.1.0
+// @version      2.2.0
 // @description  유튜브에서 듣는 노래의 제목, 채널, 썸네일, 재생 위치를 이 맥의 '유튜브 디스코드' 도우미에만 알립니다.
 // @match        https://www.youtube.com/*
 // @match        https://music.youtube.com/*
@@ -22,7 +22,7 @@
   const BEAT_MS = 60000;
   const AD = ".ad-showing, .ad-interrupting";
   const kinds = new Map();
-  let video = null, isShown = false, isBusy = false, isStale = false, timer = 0;
+  let video = null, isShown = false, isBusy = false, isStale = false, timer = 0, failures = 0;
 
   // 204는 받음, 202는 설정에 따라 띄우지 않는 영상, 0은 도우미가 꺼져 있음
   async function send(message) {
@@ -34,30 +34,43 @@
     try { return (await Promise.race([answer, late]))?.status ?? 0; } catch { return 0; }
   }
 
-  // 뮤직비디오나 커버인데 '음악'이 아닌 분류로 올라온 것이 많아 제목도 본다. 리액션이나 비하인드는 노래가 아니다.
-  const SONG = /(?<![a-z])(m\/?v|ost|bgm|cover(ed)?|playlist|lyrics?|music video|official audio|karaoke)(?![a-z])|뮤비|뮤직\s?비디오|커버|플레이\s?리스트|플리|가사|노래방|노래\s?모음|브금|연주|歌ってみた|弾いてみた|オリジナル曲/;
-  const NOT_SONG = /react|리액션|반응|behind|비하인드|making|메이킹|teaser|티저|review|리뷰|커버\s?(댄스|사진|스토리)|cover (dance|story)/;
-  const isSongTitle = (title) => { const text = title.normalize("NFKC").toLowerCase(); return SONG.test(text) && !NOT_SONG.test(text); };
+  // 노래가 확실히 아닌 영상만 뺀다. 노래는 엔터테인먼트, 게임, 애니메이션 같은 분류로도 많이 올라온다.
+  // '음악' 분류는 늘 띄운다. 그 밖에는 제목에 리액션, 강의 같은 말이 있거나, 뉴스나 교육 같은 분류인데 노래라는 단서가 없으면 뺀다.
+  const OTHER = ["News & Politics", "Education", "Sports", "Howto & Style", "Science & Technology", "Autos & Vehicles", "Travel & Events", "Pets & Animals", "Nonprofits & Activism"];
+  const NOT_SONG = /(?<![a-z])(reaction|reacts to|reacting to|review|unboxing|vlog|tutorial|podcast|interview|trailer|gameplay|let's play|mukbang|breaking news)(?![a-z])|리액션|리뷰|언박싱|브이로그|강의|강좌|인강|튜토리얼|팟캐스트|인터뷰|예고편|비하인드|메이킹|먹방|공략|뉴스|ゲーム実況|解説|レビュー|切り抜き|ニュース/;
+  // 제목이나 태그에 있으면 노래라는 단서가 되는 말과, 설명에 적힌 작곡가나 음원 사이트 주소
+  const SONG = /(?<![a-z])(m\/?v|pv|ost|bgm|feat|music|songs?|cover|[kj]-?pop|playlist|lyrics?|karaoke|piano|instrumental|remix|vocaloid|lo-?fi)(?![a-z])|뮤비|뮤직|노래|음악|커버|플레이\s?리스트|가사|연주|브금|가요|音楽|曲|歌|演奏|ボカロ|初音ミク/;
+  const CREDIT = /open\.spotify\.com\/|music\.apple\.com|linkco\.re|lnk\.to|ffm\.to|(작곡|작사|편곡|作詞|作曲|編曲|(?<![a-z])(vocals?|composer|arrangement))\s*[:：/&]/;
+  const plain = (text) => text.normalize("NFKC").toLowerCase();
+  function isSong(category, title, page) {
+    if (category === "Music") return true;
+    if (NOT_SONG.test(plain(title))) return false;
+    if (!OTHER.includes(category)) return true;
+    const value = (name) => { try { return JSON.parse(page.match(name)[1]); } catch { return ""; } };
+    const tags = value(/"keywords":(\[[^\]]*\])/), about = value(/"shortDescription":("(?:[^"\\]|\\.)*")/);
+    return SONG.test(plain(title)) || [...tags].filter((tag) => SONG.test(plain(tag))).length >= 2 || CREDIT.test(plain(about));
+  }
 
   // 영상 종류는 재생 화면 어디에도 안 나와서, 보고 있는 영상의 페이지를 유튜브에서 한 번 더 받아 읽는다.
   // 로그인 정보 없이 받으면 유튜브가 로봇으로 보고 막을 때가 있어, 평소에 열 때처럼 받는다. 못 읽으면 적어 두지 않고 다음에 다시 읽는다.
   // 일부 공개와 비공개 영상은 친구에게 보이지 않게 숨긴다.
-  async function kind(id) {
+  async function kind({ id, title }) {
     if (isMusicSite) return "music";
     if (kinds.has(id)) return kinds.get(id);
     try {
       // 필요한 세 값이 나오면 나머지는 받지 않는다.
       const reader = (await fetch("/watch?v=" + id, { signal: AbortSignal.timeout(10000) })).body.getReader(), decoder = new TextDecoder();
-      const names = [/"category":"([^"]*)"/, /"isUnlisted":(true|false)/, /"isPrivate":(true|false)/], found = [];
+      const names = [/"category":"([^"]*)"/, /"isUnlisted":(true|false)/, /"isPrivate":(true|false)/], found = [], page = [];
       let text = "";
       for (let part; names.some((_, n) => !found[n]) && !(part = await reader.read()).done;) {
-        text = text.slice(-100) + decoder.decode(part.value, { stream: true });
+        page.push(decoder.decode(part.value, { stream: true }));
+        text = text.slice(-100) + page.at(-1);
         names.forEach((name, n) => { found[n] ||= text.match(name)?.[1]; });
       }
       reader.cancel().catch(() => {});
       const [category, isUnlisted, isPrivate] = found;
-      if (found.filter(Boolean).length < 3) return "unknown";
-      kinds.set(id, isUnlisted !== "false" || isPrivate !== "false" ? "hidden" : category === "Music" ? "music" : "video");
+      if (!isUnlisted || !isPrivate) return "unknown"; // 공개 영상인지 모르면 띄우지 않는다.
+      kinds.set(id, isUnlisted !== "false" || isPrivate !== "false" ? "hidden" : isSong(category?.replace("\\u0026", "&"), title, page.join("")) ? "music" : "video");
       return kinds.get(id);
     } catch { return "unknown"; }
   }
@@ -98,15 +111,17 @@
     if (song && kinds.get(song.id) !== "hidden") {
       // 도우미가 꺼져 있으면 영상 종류도 알아보지 않는다.
       if (!isShown && !kinds.has(song.id) && !(await send({ playing: false }))) return BEAT_MS;
-      const type = await kind(song.id), id = song.id;
+      const type = await kind(song), id = song.id;
       song = current(); // 기다리는 동안 바뀌었을 수 있다.
       if (song === undefined || (song && song.id !== id)) return 500;
       if (song && type === "unknown") {
-        if (isShown) { isShown = false; await send({ playing: false }); } // 앞 곡을 지운다.
-        return 20000;
+        isShown = false;
+        await send({ playing: false }); // 앞 곡을 지운다.
+        return Math.min(20000 * 2 ** failures++, 600000); // 유튜브가 막았을 때 자꾸 열면 더 오래 막힌다.
       }
+      failures = 0;
       if (song && type !== "hidden") {
-        const status = await send({ playing: true, music: type === "music" || isSongTitle(song.title), ...song });
+        const status = await send({ playing: true, music: type === "music", ...song });
         isShown = status === 204;
         return status === 202 ? 0 : BEAT_MS;
       }

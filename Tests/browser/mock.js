@@ -8,9 +8,13 @@ function world(pages,cookies){const sent=[],L={};class V{};const box={crypto:{ra
  return{sent,box,play(id,title){box.location.search='?v='+id;box.navigator.mediaSession.metadata={title,artist:'a',artwork:[{src:`https://i.ytimg.com/vi/${id}/h.jpg`}]};L.playing({target:v})}}}
 const pg=(c,u='false')=>`"category":"${c}" "isUnlisted":${u} "isPrivate":false`,wait=ms=>new Promise(r=>setTimeout(r,ms)),last=w=>w.sent.at(-1);
 (async()=>{let bad=0;const ok=(n,c)=>{if(!c)bad++;console.log(c?'ok  ':'FAIL',n)};
- const t=[['STELLIVE - FANFARE! [Official MV]',1],['[𝐏𝐥𝐚𝐲𝐥𝐢𝐬𝐭] 내가 좋아하는 애니 𝗢𝗦𝗧 모음',1],['Ed Sheeran - Shape of You 피아노 커버',1],['메이플스토리 마을 브금 (BGM) 모음 [1시간]',1],['아이브 MV 리액션',0],['Minecraft discover most lost update',0],['오늘의 브이로그',0],['How to recover files',0],['커버댄스 도전',0]];
- for(const[title,want]of t){const w=world({aaaaaaaaaaa:pg('Gaming')});w.play('aaaaaaaaaaa',title);await wait(20);ok(title,last(w).playing&&last(w).music===!!want)}
+ // 분류, 제목, 떠야 하나, 태그, 설명
+ const t=[['Entertainment','STELLIVE - FANFARE! [Official MV]',1],['Entertainment','テオ / 初音ミク',1],['Film \\u0026 Animation','【東方】Bad Apple!! ＰＶ【影絵】',1],['Gaming','메이플스토리 마을',1],['People \\u0026 Blogs','제목만으로는 모를 노래',1],
+  ['Music','컴백 비하인드',1],['Entertainment','아이브 MV 리액션',0],['People \\u0026 Blogs','제주도 브이로그',0],['Gaming','신작 게임 리뷰',0],
+  ['News \\u0026 Politics','오늘의 소식',0],['Education','수능 수학 3강',0],['Education','ABC Song',1],['Sports','결승전 하이라이트',0],['Travel \\u0026 Events','무대',0],
+  ['Travel \\u0026 Events','무대',1,['kpop','노래']],['Education','무대',1,[],'인사말 "안녕"\n作曲：누구'],['Education','무대',0,['song'],'BGM 없음'],['','분류를 모름',1]];
+ for(const[category,title,want,tags=[],about='']of t){const w=world({aaaaaaaaaaa:`"keywords":${JSON.stringify(tags)},"shortDescription":${JSON.stringify(about)} `+(category?pg(category):pg('').replace('"category":""',''))});w.play('aaaaaaaaaaa',title);await wait(20);ok(`${category} | ${title}`,last(w).playing&&last(w).music===!!want)}
  let n=0;let w=world({aaaaaaaaaaa:()=>n++?pg('Music'):new TypeError('sorry page')});w.play('aaaaaaaaaaa','x y');await wait(50);ok('blocked: not shown yet',!w.sent.some(s=>s.playing));await wait(300);ok('blocked once, then shown',last(w).playing&&last(w).music);
  w=world({aaaaaaaaaaa:pg('Music','true')});w.play('aaaaaaaaaaa','x MV');await wait(300);ok('unlisted hidden, read once',!w.sent.some(s=>s.playing)&&w.box.fetches.length==1);
- w=world({aaaaaaaaaaa:pg('Music'),bbbbbbbbbbb:'nothing'});w.play('aaaaaaaaaaa','x');await wait(20);w.play('bbbbbbbbbbb','y');await wait(20);ok('unreadable next song clears the old one',last(w).playing===false);
+ w=world({aaaaaaaaaaa:pg('Music'),bbbbbbbbbbb:'"category":"Music"'});w.play('aaaaaaaaaaa','x');await wait(20);w.play('bbbbbbbbbbb','y');await wait(20);ok('unreadable next song clears the old one',last(w).playing===false);
  console.log(bad?'BAD '+bad:'all ok');process.exit(bad)})();

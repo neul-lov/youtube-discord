@@ -12,7 +12,7 @@ root=${0:A:h:h} name="유튜브 디스코드.app"
 apps=${APPS:-/Applications} folder=${SCRIPTS:-$HOME/Documents/Userscripts} agents=${AGENTS:-$HOME/Library/LaunchAgents} backup=${BACKUP:-$root/backup}
 label=${LABEL:-local.youtube-discord} domain=${DOMAIN:-local.youtube-discord} old=${OLD:-local.winrunner.app} port=${PORT:-41755}
 app="$apps/$name" file="$folder/youtube-discord.user.js" plist="$agents/$label.plist" user=gui/$UID
-before="$backup/before.app" script="$backup/before.user.js" oldfile="$folder/winrunner-youtube-music.user.js" saved="$backup/winrunner-youtube-music.user.js"
+before="$backup/before" script="$backup/before.user.js" oldfile="$folder/winrunner-youtube-music.user.js" saved="$backup/winrunner-youtube-music.user.js"
 get() { defaults read "$1" "$2" 2>/dev/null || true; }
 stop() {
   launchctl bootout $user/$label 2>/dev/null || return 0
@@ -25,9 +25,9 @@ remove() {
 }
 case "${1:-}" in
   install)
-    [ -d "$root/dist/$name" ] || { echo "앱을 먼저 만들어 주세요: scripts/build-app.sh"; exit 1; }
+    [ -d "$root/dist.noindex/$name" ] || { echo "앱을 먼저 만들어 주세요: scripts/build-app.sh"; exit 1; }
     [ -d "$folder" ] || { echo "Userscripts 폴더가 없어요: $folder"; exit 1; }
-    codesign -v "$root/dist/$name"
+    codesign -v "$root/dist.noindex/$name"
     id=$(get "$domain" app); [ -n "$id" ] || id=$(get "$old" shell.discordApp)
     on=1; [ "$(get "$old" shell.music)" != 0 ] || [ -e "$plist" ] || on=0
     if [ -e "$plist" ]; then launchctl print $user/$label >/dev/null 2>&1 || on=0; fi # 꺼 둔 채 새로 넣으면 꺼진 채로 둔다.
@@ -41,9 +41,10 @@ case "${1:-}" in
       -c "Add :Sockets:Listener:SockServiceName string $port" -c "Add :Sockets:Listener:SockFamily string IPv4" "$plist.new" >/dev/null
     [ -z "${DISCORD:-}" ] || /usr/libexec/PlistBuddy -c "Add :ProgramArguments:2 string $DISCORD" "$plist.new"
     stop
-    rm -rf "$app.new"; cp -Rc "$root/dist/$name" "$app.new"
+    rm -rf "$app.new"; cp -Rc "$root/dist.noindex/$name" "$app.new"
     if [ -d "$app" ] && ! diff -rq "$app" "$app.new" >/dev/null; then mkdir -p "$backup"; rm -rf "$before"; mv "$app" "$before"; fi
     rm -rf "$app"; mv "$app.new" "$app"
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" || true # 응용 프로그램 목록에 바로 나오게 한다.
     defaults write "$domain" app "$id"; defaults write "$domain" key "$key"
     if [ -e "$oldfile" ]; then (umask 077; mkdir -p "$backup"; mv "$oldfile" "$saved"); fi
     defaults delete "$old" shell.musicKey 2>/dev/null || true
