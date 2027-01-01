@@ -10,14 +10,14 @@ private func report(_ tab: String = "a", playing: Bool = true, title: String = "
 
 private let now = Date(timeIntervalSince1970: 10_000)
 
-@Test func 노래의_시작과_끝을_재생_위치에서_셈한다() throws {
+@Test func startAndEndComeFromThePosition() throws {
     let song = try #require(report().song(now: now))
     #expect(song.title == "봄날" && song.artist == "BTS" && song.image != nil)
     #expect(song.start == now - 30 && song.end == now + 170)
     let fast = try #require(report(rate: 2).song(now: now))
     #expect(fast.start == now - 15 && fast.end == now + 85)
-    #expect(try #require(report(duration: 0).song(now: now)).end == nil) // 생방송
-    let radio = try #require(report(position: 1.2e8, duration: 1.3e8).song(now: now)) // 몇 년째 하는 생방송
+    #expect(try #require(report(duration: 0).song(now: now)).end == nil) // live stream
+    let radio = try #require(report(position: 1.2e8, duration: 1.3e8).song(now: now)) // a stream that has run for years
     #expect(radio.start == now && radio.end == nil)
     var board = SongBoard()
     for after in [0.0, 60, 120] { _ = board.receive(report(position: 1.2e8 + after, duration: 0), videos: false, now: now + after) }
@@ -34,7 +34,7 @@ private let now = Date(timeIntervalSince1970: 10_000)
     }
 }
 
-@Test func 제목의_군더더기만_뺀다() {
+@Test func onlyClutterLeavesTheTitle() {
     for (title, tidy) in [("STELLIVE - FANFARE! [Official MV]", "STELLIVE - FANFARE!"), ("[MV] IU(아이유) _ Through the Night(밤편지)", "IU(아이유) _ Through the Night(밤편지)"),
                           ("Never Gonna Give You Up (Official Video) (4K Remaster)", "Never Gonna Give You Up"), ("【東方】Bad Apple!! ＰＶ【影絵】", "【東方】Bad Apple!! ＰＶ【影絵】"),
                           ("Lemon【ＭＶ】", "Lemon"), ("Song (Live Video)", "Song (Live Video)"), ("Song ()", "Song ()"), ("[MV]", "[MV]")] {
@@ -42,7 +42,7 @@ private let now = Date(timeIntervalSince1970: 10_000)
     }
 }
 
-@Test func 영상_ID만_주소로_만든다() throws {
+@Test func onlyVideoIDsBecomeLinks() throws {
     for (id, kept) in [("dQw4w9WgXcQ", true), ("dQw4w9WgXcQ&list=RD", false), ("a/b?c=d&e=f", false), ("가나다라마바사아자차카", false), ("", false)] {
         var report = report()
         report.id = id
@@ -52,30 +52,30 @@ private let now = Date(timeIntervalSince1970: 10_000)
     }
 }
 
-@Test func 탭마다_모아_나중에_튼_노래를_고른다() throws {
+@Test func theTabThatStartedLastWins() throws {
     var board = SongBoard()
     func hear(_ report: SongReport, _ after: Double, videos: Bool = false) -> Bool { board.receive(report, videos: videos, now: now + after) }
     func song(_ after: Double) -> PlayingSong? { board.current(now: now + after) }
     #expect(board.expiry == nil && hear(report(), 0))
     let first = song(0)
-    #expect(first != nil && hear(report(position: 46), 15) && song(15) == first) // 1초 흔들림은 무시한다.
-    #expect(hear(report(position: 100), 16) && song(16)?.start == now - 84) // 건너뛰기
-    #expect(hear(report("b", title: "다른 노래"), 17) && hear(report(position: 102), 18) && song(18)?.title == "다른 노래")
+    #expect(first != nil && hear(report(position: 46), 15) && song(15) == first) // a one-second wobble is ignored
+    #expect(hear(report(position: 100), 16) && song(16)?.start == now - 84) // seek
+    #expect(hear(report("b", title: "Another song"), 17) && hear(report(position: 102), 18) && song(18)?.title == "Another song")
     #expect(hear(report("b", playing: false), 19) && song(19)?.title == "봄날")
     #expect(!hear(report("c", music: false), 20) && hear(report("c", music: false), 20, videos: true) && song(20) != nil)
 }
 
-@Test func 소식이_끊기면_곡이_끝날_때나_2분_뒤에_지운다() {
+@Test func silenceClearsTheSongAtItsEndOrAfterTwoMinutes() {
     var board = SongBoard()
     func hear(_ report: SongReport) -> Bool { board.receive(report, videos: false, now: now) }
     func song(_ after: Double) -> PlayingSong? { board.current(now: now + after) }
-    #expect(hear(report(position: 150)) && board.expiry == now + 55) // 50초 남았다.
+    #expect(hear(report(position: 150)) && board.expiry == now + 55) // 50 seconds left
     #expect(song(54) != nil && song(56) == nil && board.expiry == nil)
-    #expect(hear(report(duration: 0)) && board.expiry == now + SongBoard.patience) // 생방송
+    #expect(hear(report(duration: 0)) && board.expiry == now + SongBoard.patience) // live stream
     #expect(song(SongBoard.patience + 1) == nil)
 }
 
-@Test func 요청이_다_왔을_때만_내용을_읽는다() {
+@Test func bodyIsReadOnlyWhenComplete() {
     #expect(MusicPresence.body(of: Data("POST / HTTP/1.1\r\ncontent-length: 4\r\n".utf8)) == nil)
     #expect(MusicPresence.body(of: Data("POST / HTTP/1.1\r\ncontent-length: 4\r\n\r\nab".utf8)) == nil)
     #expect(MusicPresence.body(of: Data("POST / HTTP/1.1\r\nContent-Length: 4\r\n\r\nabcdef".utf8)) == Data("abcd".utf8))
@@ -83,7 +83,7 @@ private let now = Date(timeIntervalSince1970: 10_000)
     #expect(MusicPresence.body(of: Data("GET / HTTP/1.1\r\n\r\n".utf8)) == Data())
 }
 
-/// 가짜 디스코드. 연결마다 받은 활동을 적고, 끊기면 nil을 적는다.
+/// A fake Discord. Records each activity it gets, and nil when a connection closes.
 private final class FakeDiscord: @unchecked Sendable {
     let folder = "/tmp/wr-\(UUID().uuidString.prefix(8))"
     private let server = socket(AF_UNIX, SOCK_STREAM, 0), lock = NSLock()
@@ -120,7 +120,7 @@ private final class FakeDiscord: @unchecked Sendable {
     func stop() { close(server); try? FileManager.default.removeItem(atPath: folder) }
 }
 
-@Test func 소식을_받아_디스코드에_듣는_노래를_띄우고_지운다() async throws {
+@Test func reportsShowAndClearTheSongOnDiscord() async throws {
     let discord = try FakeDiscord()
     defer { discord.stop() }
     let (socket, port) = try loopback(), key = String(repeating: "k", count: 64)
@@ -144,22 +144,22 @@ private final class FakeDiscord: @unchecked Sendable {
     let first = try #require(discord.seen.first ?? nil)
     #expect(first["type"] as? Int == 2 && first["name"] as? String == "YouTube" && first["details"] as? String == "봄날" && first["state"] as? String == "BTS")
     #expect(first["assets"] as? [String: String] == ["large_image": "https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg"])
-    #expect(first["buttons"] as? [[String: String]] == [["label": "따라 듣기", "url": "https://www.youtube.com/watch?v=abc-efgh_jk"]])
+    #expect(first["buttons"] as? [[String: String]] == [["label": "Listen along", "url": "https://www.youtube.com/watch?v=abc-efgh_jk"]])
     let times = try #require(first["timestamps"] as? [String: Int])
     #expect((199...201).contains(times["end"]! - times["start"]!) && abs(times["start"]! + 30 - Int(Date().timeIntervalSince1970)) <= 2)
 
-    for position in [120, 60, 90] { song["position"] = position; #expect(try await post(song) == 204) } // 마구 건너뛰어도 끊지 않고 한 번만 바꾼다.
+    for position in [120, 60, 90] { song["position"] = position; #expect(try await post(song) == 204) } // fast seeking keeps the connection and updates once
     try await wait(2)
     #expect(discord.seen.count == 2 && discord.seen[1] != nil)
-    #expect(try await post(["key": key, "tab": "t", "playing": false]) == 204) // 일시정지
+    #expect(try await post(["key": key, "tab": "t", "playing": false]) == 204) // pause
     try await wait(3)
     #expect(discord.seen.count == 3 && discord.seen[2] == nil)
     #expect(try await post(song) == 204)
-    setting.value = nil // 설정에서 끄기
+    setting.value = nil // turned off in the settings
     #expect(try await post(song) == 403)
     setting.value = .init(app: "42", key: key, videos: false)
     #expect(try await post(["key": key, "tab": "t", "playing": false]) == 204)
-    song["position"] = 199 // 1초 남기고 사파리가 갑자기 꺼졌다.
+    song["position"] = 199 // Safari crashed with one second left
     let count = discord.seen.count
     #expect(try await post(song) == 204)
     try await wait(count + 1)
@@ -167,7 +167,7 @@ private final class FakeDiscord: @unchecked Sendable {
     try await Task.sleep(for: .seconds(4))
     try await wait(count + 2)
     #expect(discord.seen.last! == nil)
-    await ended.value // 조용하면 스스로 끝난다.
+    await ended.value // ends by itself when quiet
 }
 
 private final class Setting: @unchecked Sendable {
@@ -177,7 +177,7 @@ private final class Setting: @unchecked Sendable {
     init(_ value: MusicPresence.Source) { current = value }
 }
 
-/// launchd처럼 이 맥 안에서만 열리는 소켓을 연다.
+/// Opens a socket that only this Mac can reach, as launchd does.
 private func loopback() throws -> (Int32, UInt16) {
     let server = socket(AF_INET, SOCK_STREAM, 0)
     var address = sockaddr_in(), size = socklen_t(MemoryLayout<sockaddr_in>.size)
@@ -190,7 +190,7 @@ private func loopback() throws -> (Int32, UInt16) {
     return (server, UInt16(bigEndian: address.sin_port))
 }
 
-@Test func 빠진_설정이_있으면_알리지_않는다() throws {
+@Test func missingSettingsShowNothing() throws {
     let name = "youtube-discord-test-\(UUID().uuidString)", settings = try #require(UserDefaults(suiteName: name))
     defer { settings.removePersistentDomain(forName: name) }
     settings.set("k", forKey: "key")

@@ -1,5 +1,5 @@
 import AppKit
-// 앱 아이콘을 그린다. 유튜브와 디스코드의 로고는 쓰지 않는다. 인자: 만들 .iconset 폴더
+// Draws the app icon, without the YouTube or Discord logo. Argument: the .iconset folder to create
 let folder = URL(filePath: CommandLine.arguments[1])
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 for points in [16, 32, 128, 256, 512] {

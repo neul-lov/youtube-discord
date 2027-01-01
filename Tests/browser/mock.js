@@ -1,4 +1,4 @@
-// 흉내 낸 유튜브 페이지에서 스크립트를 돌려 본다: node Tests/browser/mock.js browser/youtube-discord.user.js
+// Runs the user script in a mock YouTube page: node Tests/browser/mock.js browser/youtube-discord.user.js
 const fs=require('fs'),vm=require('vm');const src=fs.readFileSync(process.argv[2],'utf8');
 function world(pages,cookies){const sent=[],L={};class V{};const box={crypto:{randomUUID:()=>'t'},location:{hostname:'www.youtube.com',pathname:'/watch',search:''},navigator:{mediaSession:{metadata:null}},
  HTMLVideoElement:V,MutationObserver:class{observe(){}disconnect(){}},document:{scripts:[],addEventListener:(n,f)=>L[n]=f},window:{addEventListener(){}},URLSearchParams,Response,TextDecoder,AbortSignal,setTimeout:(f,ms)=>setTimeout(f,ms/100),clearTimeout,console,
@@ -8,7 +8,7 @@ function world(pages,cookies){const sent=[],L={};class V{};const box={crypto:{ra
  return{sent,box,v,fire:n=>L[n]({target:v}),play(id,title){box.location.search='?v='+id;box.navigator.mediaSession.metadata={title,artist:'a',artwork:[{src:`https://i.ytimg.com/vi/${id}/h.jpg`}]};L.playing({target:v})}}}
 const pg=(c,u='false')=>`"category":"${c}" "isUnlisted":${u} "isPrivate":false`,wait=ms=>new Promise(r=>setTimeout(r,ms)),last=w=>w.sent.at(-1);
 (async()=>{let bad=0;const ok=(n,c)=>{if(!c)bad++;console.log(c?'ok  ':'FAIL',n)};
- // 분류, 제목, 떠야 하나, 태그, 설명
+ // category, title, should it show, tags, description. Korean titles test the Korean words: reaction, vlog, review, lecture, highlights and plain titles.
  const t=[['Entertainment','STELLIVE - FANFARE! [Official MV]',1],['Entertainment','テオ / 初音ミク',1],['Film \\u0026 Animation','【東方】Bad Apple!! ＰＶ【影絵】',1],['Gaming','메이플스토리 마을',1],['People \\u0026 Blogs','제목만으로는 모를 노래',1],
   ['Music','컴백 비하인드',1],['Entertainment','아이브 MV 리액션',0],['People \\u0026 Blogs','제주도 브이로그',0],['Gaming','신작 게임 리뷰',0],
   ['News \\u0026 Politics','오늘의 소식',0],['Education','수능 수학 3강',0],['Education','ABC Song',1],['Sports','결승전 하이라이트',0],['Travel \\u0026 Events','무대',0],

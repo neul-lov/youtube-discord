@@ -1,0 +1,16 @@
+/* Korean. The English text in the source is the key. "Listen along" is the button on Discord. */
+"Show YouTube songs on Discord" = "디스코드에 유튜브 노래 표시";
+"Your profile shows the title, thumbnail and progress bar of the song playing on YouTube in Safari." = "사파리의 유튜브에서 듣는 노래의 제목, 썸네일, 재생바가 프로필에 뜹니다.";
+"Also show videos that are not songs" = "노래가 아닌 영상도 모두 표시";
+"When off, videos that are clearly not songs, such as reactions, lectures and news, are left out. A change applies the next time you play or pause. Unlisted and private videos are always hidden." = "끄면 리액션, 강의, 뉴스처럼 노래가 확실히 아닌 영상은 빠집니다. 바꾸면 다음에 재생하거나 멈출 때부터 적용됩니다. 일부 공개와 비공개 영상은 늘 숨깁니다.";
+"Numeric ID" = "숫자 ID";
+"Discord application ID" = "디스코드 애플리케이션 ID";
+"The number of your own application from the Discord developer portal." = "디스코드 개발자 페이지에서 만든 자기 애플리케이션의 번호입니다.";
+"You can close this window. A small helper wakes up only while you listen." = "이 창은 닫아도 됩니다. 노래를 들을 때만 작은 도우미가 깨어납니다.";
+"Not installed yet. Run scripts/install.sh." = "아직 설치되지 않았습니다. scripts/install.sh를 실행하세요.";
+"Quit YouTube Discord" = "유튜브 디스코드 종료";
+"Edit" = "편집";
+"Paste" = "붙여넣기";
+"Select All" = "모두 선택";
+"YouTube Discord" = "유튜브 디스코드";
+"Listen along" = "따라 듣기";

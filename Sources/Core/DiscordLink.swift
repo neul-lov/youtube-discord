@@ -1,8 +1,8 @@
 import Darwin
 import Foundation
 
-/// 이 맥에서 켜져 있는 디스코드 앱에 듣는 노래를 알린다. 디스코드가 다른 앱용으로 열어 둔 로컬 소켓(Rich Presence)만 쓴다.
-/// 계정 정보는 읽거나 저장하지 않는다. 연결을 끊으면 디스코드가 표시를 지운다.
+/// Tells the Discord app running on this Mac what is playing, through the local socket it opens for other apps (Rich Presence) and nothing else.
+/// Reads and stores no account details. Discord clears the song when the connection closes.
 final class DiscordLink {
     private var socket: Int32 = -1
     private var song: PlayingSong?
@@ -12,8 +12,8 @@ final class DiscordLink {
     init(folder: String = NSTemporaryDirectory()) { self.folder = folder }
     deinit { close() }
 
-    /// 지금 듣는 노래를 알린다. 건너뛰거나 곡이 바뀌면 연결을 그대로 두고 내용만 바꾼다. 디스코드가 꺼져 있으면 false이고, 다시 부르면 다시 해 본다.
-    /// app은 사용자가 디스코드 개발자 페이지에서 만든 자기 애플리케이션의 ID다.
+    /// Shows the song. A seek or a new song reuses the connection. Returns false if Discord is not running; the next call tries again.
+    /// app is the ID of the application the user made in the Discord developer portal.
     @discardableResult
     func show(_ song: PlayingSong?, app: String) -> Bool {
         if socket >= 0, !isAlive() { close() }
@@ -35,18 +35,18 @@ final class DiscordLink {
         song = nil
     }
 
-    /// type 2는 '듣는 중'이다. 시작과 끝 시각이 있으면 디스코드가 재생바를 그린다.
+    /// Type 2 is "Listening to". With a start and an end, Discord draws the progress bar.
     static func activity(_ song: PlayingSong) -> [String: Any] {
         var times = ["start": Int(song.start.timeIntervalSince1970)]
         if let end = song.end { times["end"] = Int(end.timeIntervalSince1970) }
         var activity: [String: Any] = ["type": 2, "name": "YouTube", "details": song.title, "status_display_type": 2, "timestamps": times]
         if let artist = song.artist { activity["state"] = artist }
         if let image = song.image { activity["assets"] = ["large_image": image] }
-        if let id = song.id { activity["buttons"] = [["label": "따라 듣기", "url": "https://www.youtube.com/watch?v=\(id)"]] }
+        if let id = song.id { activity["buttons"] = [["label": String(localized: "Listen along"), "url": "https://www.youtube.com/watch?v=\(id)"]] }
         return ["cmd": "SET_ACTIVITY", "nonce": UUID().uuidString, "args": ["pid": Int(getpid()), "activity": activity] as [String: Any]]
     }
 
-    /// 디스코드가 받아들이면 true
+    /// True if Discord accepts it
     private func set(_ activity: [String: Any]) -> Bool {
         guard send(1, activity), let answer = reply() else { return false }
         return answer["evt"] as? String != "ERROR"
@@ -69,7 +69,7 @@ final class DiscordLink {
             setsockopt(new, SOL_SOCKET, SO_NOSIGPIPE, &on, 4)
             setsockopt(new, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
             setsockopt(new, SOL_SOCKET, SO_SNDTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
-            _ = fcntl(new, F_SETFD, FD_CLOEXEC) // 뒤에 켜는 프로그램이 연결을 물려받아 표시가 남지 않게 한다.
+            _ = fcntl(new, F_SETFD, FD_CLOEXEC) // Keeps child processes from inheriting the connection, which would leave the song on.
             let result = withUnsafePointer(to: &address) {
                 $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(new, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
             }
@@ -79,7 +79,7 @@ final class DiscordLink {
         return false
     }
 
-    /// 쌓인 메시지를 처리하고 연결이 살아 있는지 본다.
+    /// Handles waiting messages and checks that the connection is alive.
     private func isAlive() -> Bool {
         while true {
             var byte: UInt8 = 0
@@ -104,7 +104,7 @@ final class DiscordLink {
         return write(kind, body)
     }
 
-    /// 종류(4바이트)와 길이(4바이트), 그다음 내용. 숫자는 리틀 엔디언이다.
+    /// Kind (4 bytes), length (4 bytes), then the content. Numbers are little-endian.
     static func frame(_ kind: UInt32, _ body: Data) -> Data {
         var data = Data()
         for value in [kind, UInt32(body.count)] { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }

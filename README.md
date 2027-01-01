@@ -1,28 +1,64 @@
-# 유튜브 디스코드
+# YouTube Discord
 
-맥 사파리의 유튜브에서 듣는 노래의 제목, 채널, 썸네일, 재생바를 디스코드 프로필에 '듣는 중'으로 띄우고, 같은 영상을 여는 '따라 듣기' 버튼을 붙인다. 디스코드나 유튜브와 관계없는 개인 프로그램이다.
+Shows the song you are playing on YouTube in Safari on your Discord profile as "Listening to", with its title, channel, thumbnail and progress bar. Friends get a "Listen along" button that opens the same video. macOS only.
 
-## 쓰는 법
+This is a personal project. It is not affiliated with Discord or YouTube.
 
-- 필요한 것: macOS 15 이상, 디스코드 앱, 사파리의 [Userscripts](https://github.com/quoid/userscripts) 확장(스크립트 폴더는 `~/Documents/Userscripts`), 디스코드 개발자 페이지에서 만든 자기 애플리케이션의 ID.
-- 넣기: `scripts/build-app.sh`, 그다음 `scripts/install.sh install`. 열려 있던 유튜브는 새로고침한다.
-- 켜고 끄기, 노래가 아닌 영상도 띄우기, ID 바꾸기: 응용 프로그램의 '유튜브 디스코드'를 연다. 창은 닫아도 된다.
-- 고친 앱을 다시 넣은 뒤 바로 전 것으로 돌아가기: `scripts/install.sh back`. 한 번 더 하면 다시 새것이 된다.
-- 빼기: `scripts/install.sh remove`.
+## Install
 
-## 구조
+You need:
 
-1. `browser/youtube-discord.user.js`: 유튜브에서만 돈다. 재생, 정지, 건너뛰기, 곡 바뀜, 음소거, 탭 닫기가 있을 때만 `http://127.0.0.1:41755`로 알린다.
-2. macOS의 launchd가 그 포트를 지키다가 소식이 오면 도우미(`Sources/Helper`)를 켠다. 평소에는 도는 프로세스가 없다.
-3. 도우미는 소식이 올 때만 깨어나 디스코드의 로컬 소켓(Rich Presence)에 알린다. 멈추고 20초 동안 조용하면 끝난다.
-   디스코드는 연결이 끊기면 표시를 지우므로 노래가 나오는 동안에는 도우미가 잠든 채 연결만 쥐고 있다.
-4. `Sources/App`은 켜고 끄는 설정 창일 뿐이고 창을 닫으면 끝난다. 끄면 도우미와 포트가 모두 닫힌다.
+- macOS 15 or later, and Xcode or its command line tools (Swift 6) to build the app
+- The Discord desktop app, with activity sharing turned on in its settings
+- The [Userscripts](https://github.com/quoid/userscripts) extension for Safari, turned on and allowed on all websites. It has to reach youtube.com and the helper at 127.0.0.1.
+- The ID of a Discord application of your own. Create one in the [Discord developer portal](https://discord.com/developers/applications) and copy its Application ID. No bot or token is needed.
 
-- 듣는 동안 스크립트가 1분에 한 번 아직 듣고 있다고 알린다. 사파리가 갑자기 꺼지면 정지를 알리지 못하기 때문이다. 130초 동안 소식이 없거나 곡의 끝에서 5초가 지나면 지운다. 디스코드를 나중에 켜도 이때 다시 뜬다.
-- `install`이 만든 비밀값을 스크립트와 도우미만 안다. 다른 웹페이지가 보낸 것은 버린다(도우미가 잠깐 켜졌다 꺼질 수는 있다).
-- 노래가 확실히 아닌 영상만 빼고 모두 알린다. 제목에 리액션, 리뷰, 강의, 브이로그, 뉴스 같은 말이 있거나, 뉴스, 교육, 스포츠 같은 분류인데 제목, 태그, 설명에 노래라는 단서가 없으면 뺀다. '음악' 분류는 늘 알린다. 종류는 영상마다 한 번 유튜브에서 그 영상의 페이지를 받아 읽는다. 일부 공개와 비공개 영상, 쇼츠는 알리지 않는다.
-- 새로 연 첫 영상의 종류는 이미 열린 페이지에서 읽고, 다음 곡부터는 유튜브에서 그 페이지를 필요한 곳까지만 받는다(압축해서 약 240KB). 일부 공개인지가 화면에 나오지 않기 때문이다.
-- 제목의 '[Official MV]' 같은 괄호와 채널 이름의 '- Topic', 'VEVO'는 빼고 띄운다.
-- 들은 것을 저장하지 않는다. 디스코드에는 제목, 채널, 썸네일 주소, 영상 주소(영상 ID만 넣고 재생목록 같은 값은 뺀다), 시작과 끝 시각만 보낸다.
+Then:
 
-시험: `swift test`, `node Tests/browser/mock.js browser/youtube-discord.user.js`. 설치 시험은 `scripts/install.sh`의 환경 변수로 다른 자리와 포트에서 한다.
+1. In the Userscripts app, set the script folder to `~/Documents/Userscripts`. To use another folder, put `SCRIPTS=/path/to/folder` in front of every `scripts/install.sh` command.
+2. Build: `scripts/build-app.sh`
+3. Install: `scripts/install.sh install`
+4. Open YouTube Discord from Applications and enter your application ID.
+5. Reload any open YouTube page.
+
+macOS may say once that a background item was added. That is the helper described below.
+
+Discord shows the "Listen along" button to other people only, not on your own profile.
+
+## Use
+
+- Open YouTube Discord to turn it on or off, to show videos that are not songs too, or to change the ID. You can close the window afterwards.
+- `scripts/install.sh back` returns to the version before the last install. Run it again to undo that.
+- `scripts/install.sh remove` removes everything. `scripts/install.sh status` shows what is installed.
+
+The app and the button are in English, or in Korean on a Mac set to Korean.
+
+## How it works
+
+1. `browser/youtube-discord.user.js` runs on YouTube only. It reports to `http://127.0.0.1:41755` when you play, pause, seek, change songs, mute or close the tab.
+2. launchd listens on that port and starts the helper (`Sources/Helper`) when a report arrives. Otherwise no process runs.
+3. The helper passes the song to Discord through its local Rich Presence socket. Discord clears the song when that connection closes, so the helper sleeps and holds it while a song plays. It exits 20 seconds after the music stops.
+4. `Sources/App` is only the settings window. Turning it off there stops the helper and closes the port.
+
+Details:
+
+- While a song plays, the script also reports once a minute, because a Safari crash can't be reported. The helper clears the song after 130 seconds without a report, or 5 seconds after the song should have ended. If you start Discord later, the song appears with the next report.
+- `install` makes a secret that only the script and the helper know. Reports from other web pages are refused, though they can wake the helper for a moment.
+- Everything is shown except videos that are clearly not songs: those with words like reaction, review, lecture, vlog or news in the title, and those in categories like News, Education or Sports with no hint of a song in the title, tags or description. Videos in the Music category are always shown. The word lists cover English, Korean and Japanese.
+- Unlisted videos, private videos and Shorts are never shown.
+- To learn the category, and whether a video is public, the script reads the page that is already open. For the next videos it fetches their YouTube page once, only as far as needed (about 240 KB compressed).
+- Brackets like "[Official MV]" and the channel endings "- Topic" and "VEVO" are left out.
+- Nothing you play is stored. Discord gets the title, channel, thumbnail address, video link (the video ID only, no playlist) and the start and end times.
+
+## Test
+
+```
+swift test
+node Tests/browser/mock.js browser/youtube-discord.user.js
+```
+
+The environment variables at the top of `scripts/install.sh` let you test an install in other folders and on another port.
+
+## License
+
+[MIT](LICENSE)

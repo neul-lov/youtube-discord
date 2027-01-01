@@ -1,20 +1,20 @@
 import Darwin
 import Foundation
 
-/// 맥의 브라우저에서 듣는 유튜브 노래를 이 맥의 디스코드에 알린다.
-/// 비밀값이 맞는 소식만 믿는다. 들은 것을 저장하지 않는다.
+/// Shows the YouTube song playing in this Mac's browser on this Mac's Discord.
+/// Trusts only reports with the right secret, and stores nothing about what was played.
 public final class MusicPresence {
     public struct Source: Equatable, Sendable {
-        /// 디스코드 애플리케이션 ID
+        /// Discord application ID
         public var app: String
-        /// 스크립트에 넣은 비밀값
+        /// The secret that was put in the script
         public var key: String
-        /// 음악이 아닌 영상도 알린다.
+        /// Also show videos that are not songs.
         public var videos: Bool
 
         public init(app: String, key: String, videos: Bool) { (self.app, self.key, self.videos) = (app, key, videos) }
 
-        /// ID나 비밀값이 없으면 nil이다.
+        /// Nil without an ID or a secret
         public init?(settings: UserDefaults) {
             guard let key = settings.string(forKey: "key"), let app = settings.string(forKey: "app")?.trimmingCharacters(in: .whitespaces),
                   app.wholeMatch(of: /[0-9]{17,20}/) != nil else { return nil }
@@ -22,23 +22,23 @@ public final class MusicPresence {
         }
     }
 
-    /// 디스코드는 20초에 다섯 번까지만 받는다. 마구 건너뛰어도 넘지 않게 사이를 둔다.
+    /// Discord accepts five updates in 20 seconds. This gap stays within that however fast someone skips.
     private static let gap: TimeInterval = 4
-    /// 멈춘 뒤 이만큼 조용하면 끝난다. launchd는 켠 지 10초 안에 끝난 프로그램을 늦게 다시 켜므로 그보다 길어야 한다.
+    /// Exits after this much quiet. It must be over 10 seconds, because launchd delays the restart of a program that ends sooner than that.
     public static let quiet: TimeInterval = 20
 
     private let link: DiscordLink
     private let source: () -> Source?
     private var board = SongBoard()
 
-    /// source는 소식이 올 때마다 읽는다. nil이면 표시를 지우고 소식을 버린다.
+    /// source is read on every report. If it is nil, the song is cleared and the report dropped.
     public init(folder: String = NSTemporaryDirectory(), source: @escaping () -> Source?) {
         link = DiscordLink(folder: folder)
         self.source = source
     }
 
-    /// 이미 열린 소켓으로 소식이 올 때까지 잠들어 있다가, 올 때만 디스코드에 알린다. 들을 것이 없어 조용해지면 돌아온다.
-    /// 디스코드는 연결이 끊기면 표시를 지우므로, 노래가 나오는 동안에는 이 연결을 쥐고 있어야 한다.
+    /// Sleeps until a report arrives on the open socket, and only then tells Discord. Returns once nothing plays and it is quiet.
+    /// Discord clears the song when the connection closes, so the connection has to stay open while a song plays.
     public func run(on socket: Int32, quiet: TimeInterval = MusicPresence.quiet) {
         var heard = Date(), sent = Date.distantPast, due: Date?
         while true {
@@ -67,7 +67,7 @@ public final class MusicPresence {
         link.close()
     }
 
-    /// 비밀값이 맞는 소식이면 true. 알릴 노래면 204, 설정에 따라 알리지 않을 영상이면 202로 답한다.
+    /// True for a report with the right secret. Answers 204 for a song to show and 202 for a video the settings leave out.
     private func serve(_ client: Int32) -> Bool {
         defer { close(client) }
         var on: Int32 = 1, limit = timeval(tv_sec: 1, tv_usec: 0)
@@ -97,7 +97,7 @@ public final class MusicPresence {
         return nil
     }
 
-    /// POST로 다 온 내용. 아직 덜 왔으면 nil
+    /// The body of a complete POST request, or nil if more is still to come
     static func body(of request: Data) -> Data? {
         guard let end = request.range(of: Data("\r\n\r\n".utf8)) else { return nil }
         let lines = String(decoding: request[..<end.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
