@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         유튜브 디스코드
 // @namespace    local.youtube-discord
-// @version      2.2.0
+// @version      2.3.0
 // @description  유튜브에서 듣는 노래의 제목, 채널, 썸네일, 재생 위치를 이 맥의 '유튜브 디스코드' 도우미에만 알립니다.
 // @match        https://www.youtube.com/*
 // @match        https://music.youtube.com/*
@@ -22,7 +22,7 @@
   const BEAT_MS = 60000;
   const AD = ".ad-showing, .ad-interrupting";
   const kinds = new Map();
-  let video = null, isShown = false, isBusy = false, isStale = false, timer = 0, failures = 0;
+  let video = null, isShown = false, isBusy = false, isStale = false, timer = 0, failures = 0, misses = 0, told = null;
 
   // 204는 받음, 202는 설정에 따라 띄우지 않는 영상, 0은 도우미가 꺼져 있음
   async function send(message) {
@@ -51,7 +51,10 @@
     return SONG.test(plain(title)) || [...tags].filter((tag) => SONG.test(plain(tag))).length >= 2 || CREDIT.test(plain(about));
   }
 
-  // 영상 종류는 재생 화면 어디에도 안 나와서, 보고 있는 영상의 페이지를 유튜브에서 한 번 더 받아 읽는다.
+  // 유튜브를 새로 연 첫 영상은 지금 페이지 안에 정보가 들어 있어 다시 받지 않는다. 다음 곡으로 넘어간 뒤에는 첫 영상 것만 남아 있다.
+  const ownPage = (id) => [...document.scripts].find((script) => script.textContent.includes(`"videoDetails":{"videoId":"${id}"`))?.textContent;
+
+  // 공개 영상인지는 재생 화면 어디에도 안 나와서, 보고 있는 영상의 페이지를 유튜브에서 한 번 더 받아 읽는다.
   // 로그인 정보 없이 받으면 유튜브가 로봇으로 보고 막을 때가 있어, 평소에 열 때처럼 받는다. 못 읽으면 적어 두지 않고 다음에 다시 읽는다.
   // 일부 공개와 비공개 영상은 친구에게 보이지 않게 숨긴다.
   async function kind({ id, title }) {
@@ -59,7 +62,8 @@
     if (kinds.has(id)) return kinds.get(id);
     try {
       // 필요한 세 값이 나오면 나머지는 받지 않는다.
-      const reader = (await fetch("/watch?v=" + id, { signal: AbortSignal.timeout(10000) })).body.getReader(), decoder = new TextDecoder();
+      const own = ownPage(id);
+      const reader = (own ? new Response(own) : await fetch("/watch?v=" + id, { signal: AbortSignal.timeout(10000) })).body.getReader(), decoder = new TextDecoder();
       const names = [/"category":"([^"]*)"/, /"isUnlisted":(true|false)/, /"isPrivate":(true|false)/], found = [], page = [];
       let text = "";
       for (let part; names.some((_, n) => !found[n]) && !(part = await reader.read()).done;) {
@@ -90,6 +94,13 @@
     };
   }
 
+  // 소리 조절이나 건너뛰기는 한꺼번에 여러 번 알려 오므로 잠깐 모은다.
+  function soon() {
+    clearTimeout(timer);
+    misses = 0;
+    timer = setTimeout(report, 250);
+  }
+
   async function report() {
     if (isBusy) { isStale = true; return; }
     isBusy = true;
@@ -107,7 +118,12 @@
   // 지금 상태를 한 번 알린다. 다음 일이 없어도 다시 알려야 하면 그때까지의 시간을 돌려준다.
   async function tell() {
     let song = current();
-    if (song === undefined) return 1000;
+    if (song === undefined) return Math.min(1000 * 2 ** misses++, BEAT_MS);
+    misses = 0;
+    // 이미 알린 그대로면(소리 크기만 바뀌었을 때) 다음 알림까지 그냥 둔다.
+    const now = Date.now(), same = (song) => [song.id, song.title, song.artist, song.rate, song.duration].join("\n");
+    const start = (song) => Date.now() - song.position * 1000 / song.rate;
+    if (song && isShown && told.what === same(song) && Math.abs(told.start - start(song)) < 2000 && now - told.at < BEAT_MS - 1000) return told.at + BEAT_MS - now;
     if (song && kinds.get(song.id) !== "hidden") {
       // 도우미가 꺼져 있으면 영상 종류도 알아보지 않는다.
       if (!isShown && !kinds.has(song.id) && !(await send({ playing: false }))) return BEAT_MS;
@@ -123,6 +139,7 @@
       if (song && type !== "hidden") {
         const status = await send({ playing: true, music: type === "music", ...song });
         isShown = status === 204;
+        told = { what: same(song), start: start(song), at: Date.now() };
         return status === 202 ? 0 : BEAT_MS;
       }
     }
@@ -132,7 +149,7 @@
 
   // 광고가 끝난 것은 따로 알려 주는 일이 없어, 플레이어의 광고 표시가 사라지는 것을 본다.
   const ads = new MutationObserver(() => {
-    if (!video?.closest(AD)) { ads.disconnect(); report(); }
+    if (!video?.closest(AD)) { ads.disconnect(); soon(); }
   });
 
   // 홈 화면의 미리 보기 영상은 플레이어 밖에 있어 걸러진다.
@@ -142,7 +159,7 @@
     video = target;
     const ad = video.closest(AD);
     if (ad) ads.observe(ad, { attributeFilter: ["class"] });
-    report();
+    soon();
   }
   for (const name of ["playing", "pause", "ended", "emptied", "seeked", "ratechange", "volumechange", "durationchange"]) {
     document.addEventListener(name, changed, true);

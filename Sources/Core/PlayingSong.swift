@@ -27,14 +27,25 @@ struct SongReport: Decodable {
     var music: Bool?
 
     func song(now: Date) -> PlayingSong? {
-        guard playing, let title = Self.clean(title), let position, position.isFinite, position >= 0 else { return nil }
+        guard playing, let title = Self.clean(title.map(Self.tidy)), let position, position.isFinite, position >= 0 else { return nil }
         let length = duration ?? 0, rate = max(rate ?? 1, 0.1)
         // 생방송은 길이가 없거나 몇 달이 넘기도 한다. 듣기 시작한 때부터 센다.
         let isLive = !(length > 0 && length < 1e7 && position < 1e7), start = isLive ? now : now - position / rate
         // 유튜브가 저절로 만든 채널은 '가수 - Topic'이다.
-        let artist = Self.clean(artist.map { $0.hasSuffix(" - Topic") ? String($0.dropLast(8)) : $0 })
+        let artist = Self.clean(artist.map { name in name.count > 8 && name.hasSuffix(" - Topic") ? String(name.dropLast(8)) : name.count > 4 && name.hasSuffix("VEVO") ? String(name.dropLast(4)) : name })
         return PlayingSong(title: title, artist: artist, image: image.flatMap(Self.picture), id: id.flatMap(Self.video), start: start,
                            end: isLive ? nil : start + length / rate)
+    }
+
+    /// '[Official MV]', '(4K Remaster)'처럼 노래 이름과 상관없는 괄호를 뺀다. 다른 말이 하나라도 섞여 있으면 둔다.
+    static func tidy(_ title: String) -> String {
+        let noise: Set = ["official", "music", "video", "audio", "mv", "m/v", "pv", "lyric", "lyrics", "visualizer", "visualiser", "clip", "hd", "hq", "4k", "uhd", "remaster", "remastered",
+                          "공식", "뮤직비디오", "뮤비"]
+        let text = title.replacing(/\s*[\(\[（［【]([^\(\)\[\]（）［］【】]*)[\)\]）］】]/) { match in
+            let words = match.1.precomposedStringWithCompatibilityMapping.lowercased().split(separator: /[\s,·|]+/).map(String.init)
+            return !words.isEmpty && words.allSatisfy(noise.contains) ? "" : String(match.0)
+        }.trimmingCharacters(in: .whitespaces)
+        return text.isEmpty ? title : text
     }
 
     /// 디스코드는 2~128자만 받는다.

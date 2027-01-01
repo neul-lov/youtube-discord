@@ -34,6 +34,14 @@ private let now = Date(timeIntervalSince1970: 10_000)
     }
 }
 
+@Test func 제목의_군더더기만_뺀다() {
+    for (title, tidy) in [("STELLIVE - FANFARE! [Official MV]", "STELLIVE - FANFARE!"), ("[MV] IU(아이유) _ Through the Night(밤편지)", "IU(아이유) _ Through the Night(밤편지)"),
+                          ("Never Gonna Give You Up (Official Video) (4K Remaster)", "Never Gonna Give You Up"), ("【東方】Bad Apple!! ＰＶ【影絵】", "【東方】Bad Apple!! ＰＶ【影絵】"),
+                          ("Lemon【ＭＶ】", "Lemon"), ("Song (Live Video)", "Song (Live Video)"), ("Song ()", "Song ()"), ("[MV]", "[MV]")] {
+        #expect(SongReport.tidy(title) == tidy)
+    }
+}
+
 @Test func 영상_ID만_주소로_만든다() throws {
     for (id, kept) in [("dQw4w9WgXcQ", true), ("dQw4w9WgXcQ&list=RD", false), ("a/b?c=d&e=f", false), ("가나다라마바사아자차카", false), ("", false)] {
         var report = report()
